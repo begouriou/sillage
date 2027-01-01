@@ -1,0 +1,55 @@
+app:
+  version: @project.version@
+  name: @project.name@
+server:
+  address: 0.0.0.0
+  port: 8081
+spring:
+  application:
+    name: ${app.name}
+    version: ${app.version}
+  mongodb:
+    uri: mongodb://localhost:27017/cigma
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
+    serialization:
+      write-dates-as-timestamps: true
+configuration:
+  security:
+    dataloggers:
+      user: ${DATALOGGER_USER}
+      password: ${DATALOGGER_PWD}
+    webhooks:
+      monnit:
+        user: ${MONNIT_USER}
+        password: ${MONNIT_PWD}
+      apiPost:
+        user: ${APIPOST_USER}
+        password: ${APIPOST_PWD}
+logging:
+  level:
+    com.cideco: INFO
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  mongodb:
+    uri: mongodb://${APP_USER}:${APP_PASSWORD}@${MONGODB_DBURI}
+server:
+  address: 0.0.0.0
+  port: 8080
+configuration:
+  security:
+    dataloggers:
+      user: ${DATALOGGER_USER}
+      password: ${DATALOGGER_PWD}
+    webhooks:
+      monnit:
+        user: ${MONNIT_USER}
+        password: ${MONNIT_PWD}
+      apiPost:
+        user: ${APIPOST_USER}
+        password: ${APIPOST_PWD}
