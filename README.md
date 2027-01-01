@@ -1,27 +1,29 @@
 # Sillage
 
-Sillage couvre toute la chaîne des données de télémétrie, de leur acquisition à leur traitement et à leur visualisation.
+Sillage is a telemetry platform for collecting, processing, and visualizing measurement data.
 
-Le projet Maven contient le premier portage de l’API terrain sur Java 27. Le [plan de développement](development_plan.md) et l’[architecture cible](target_architecture.md) décrivent les étapes suivantes.
+This Maven project contains the initial port of the device API to Java 27. The [development plan](development_plan.md) and [target architecture](target_architecture.md) describe the next steps.
 
-- [datamodel](datamodel/pom.xml) regroupe les types et utilitaires auxquels CIMA accède directement ou par ses modèles imbriqués. Le portage conserve les packages et les mappings Spring Data MongoDB utilisés par les documents v1.
-- [device-gateway](apis/device-gateway/pom.xml) reprend les routes terrain, les filtres et les services de CIMA v1. Le réacteur construit les deux modules sans registre Maven privé. La bibliothèque du protocole terrain et l’initialisation Mongo sont intégrées à la passerelle.
+- [datamodel](datamodel/pom.xml) contains the types and utilities used by the gateway and its nested models. It preserves the Java packages and Spring Data MongoDB mappings used by v1 documents.
+- [device-gateway](apis/device-gateway/pom.xml) carries over the device endpoints, filters, and services from CIMA v1. It includes the device protocol library and MongoDB initialization. Maven builds both modules without a private artifact registry.
 
-Le dépôt Sillage rassemble les modules de la plateforme dans un monorepo. Chaque module a son propre POM et peut être construit avec ses dépendances depuis la racine, par exemple avec `mvn -pl apis/device-gateway -am package`.
+Sillage is a monorepo. Each module has its own POM. To build the gateway and its dependencies from the repository root, run `mvn -pl apis/device-gateway -am package`.
 
-## Construire et exécuter
+## Build and run
 
-Depuis la racine, avec le JDK 27 et Maven 3.9 ou ultérieur :
+From the repository root, use JDK 27 and Maven 3.9 or later.
 
 ```sh
 mvn clean package
 java -jar apis/device-gateway/target/device-gateway-0.1.0-SNAPSHOT.jar
 ```
 
-Configurer `DATALOGGER_USER`, `DATALOGGER_PWD`, `MONNIT_USER`, `MONNIT_PWD`, `APIPOST_USER` et `APIPOST_PWD` avant le démarrage. Par défaut, le port est 8081 et MongoDB est attendu sur `mongodb://localhost:27017/cigma`. `SPRING_MONGODB_URI` permet d’utiliser une base de test dédiée. Le profil `prod` reprend le port 8080 et les variables historiques `APP_USER`, `APP_PASSWORD` et `MONGODB_DBURI`. CIMA vérifie les collections et crée les index au démarrage.
+Set `DATALOGGER_USER`, `DATALOGGER_PWD`, `MONNIT_USER`, `MONNIT_PWD`, `APIPOST_USER`, and `APIPOST_PWD` before starting the gateway. By default, it listens on port 8081 and expects MongoDB at `mongodb://localhost:27017/cigma`. Use `SPRING_MONGODB_URI` to point to a dedicated test database. The `prod` profile uses port 8080 and the existing `APP_USER`, `APP_PASSWORD`, and `MONGODB_DBURI` variables. The gateway checks MongoDB collections and creates indexes on startup.
 
-Le portage conserve Jackson 2 pour les sérialiseurs existants et la conversion HTTP sous Spring Boot 4. Le test de démarrage neutralise l’initialisation MongoDB. La qualification avec MongoDB doit vérifier la lecture de documents v1, la réception d’un lot représentatif et sa consommation par CIGATE v1.
+The gateway uses Jackson 2 with Spring Boot 4 to preserve the existing serializers and HTTP message conversion. The startup test stubs MongoDB initialization. End-to-end verification with MongoDB should cover reading v1 documents, receiving a representative batch, and processing it with CIGATE v1.
 
-Les routes terrain acceptent les corps historiques. Les émetteurs qui disposent d’un identifiant de lot stable peuvent envoyer `Idempotency-Key`. Une nouvelle tentative avec la même clé, le même contenu et la même séquence retrouve la trame d’origine. Un contenu ou une séquence différente renvoie HTTP 409. La clé est propre au protocole et à la source. Pour un datalogger, la source est son identifiant matériel. Les identifiants commençant par `ingest:` sont réservés aux dépôts avec clé.
+## Ingestion and retries
 
-L’en-tête facultatif `X-Sequence` transporte un entier positif ou nul attribué par l’émetteur. Il est conservé dans la trame et dans l’enveloppe. Les lots contenant plusieurs capteurs devront être découpés avant d’appliquer un ordre par capteur. `FrameIngestionService` centralise l’acceptation MongoDB et fournit l’enveloppe immuable destinée au futur raccordement Restate. Les routes Weather ont été retirées de CIMA v2.
+Device endpoints accept existing payload formats. Senders with a stable batch identifier can provide the optional `Idempotency-Key` header. Retrying with the same key, payload, and sequence reuses the original frame. Reusing the key with a different payload or sequence returns HTTP 409. Keys are scoped by protocol and source. For dataloggers, the source is the hardware identifier. Frame identifiers starting with `ingest:` are reserved for submissions with an idempotency key.
+
+The optional `X-Sequence` header carries a non-negative integer assigned by the sender. The gateway stores it in the frame and includes it in the ingestion envelope. Batches that contain readings from multiple sensors will need to be split before per-sensor ordering can be applied. `FrameIngestionService` handles admission into MongoDB and provides the immutable envelope for the planned Restate integration. The Weather endpoints were removed from the v2 gateway.
